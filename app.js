@@ -26,6 +26,8 @@ let voter = null;             // a quién se vota ahora (pid)
 let asKid = null;             // admin votando por un niño
 const draft = {};             // `${pid}|${dishId}` -> [scores]
 let reveal = null;            // { kind, ranking, step }
+let resetArmed = false;       // el botón de reiniciar pide una segunda pulsación
+const openDetails = new Set(); // desplegables del panel que siguen abiertos al redibujar
 
 // ---------- Instalar como app ----------
 let installEvt = null;
@@ -403,10 +405,13 @@ function renderAdmin() {
       <div class="row2"><button class="btn small pink" data-action="as-kid" data-pid="marcus">Votar por Marcus</button><button class="btn small pink" data-action="as-kid" data-pid="astrid">Votar por Astrid</button></div></div>
     <div class="field" style="gap:6px"><div class="label">Desvelar ganadores</div>
       <div class="row2"><button class="btn small gold" data-action="reveal" data-kind="tapa">Desvelar tapas</button><button class="btn small gold" data-action="reveal" data-kind="postre">Desvelar postre</button></div></div>
-    <details><summary class="label" style="cursor:pointer">Nombres y móviles</summary>
+    <details data-key="names" ${openDetails.has('names') ? 'open' : ''}><summary class="label" style="cursor:pointer">Nombres y móviles</summary>
       <div class="list" style="margin-top:8px">${claimed.map((p) => `<div class="list-row"><span class="grow1">${esc(p.name)}</span><button class="linkbtn" data-action="release" data-pid="${p.id}">Liberar</button></div>`).join('') || '<div class="list-row muted">Nadie ha entrado todavía.</div>'}</div>
       ${free.length ? `<p class="muted">Faltan por entrar: ${esc(free.join(', '))}.</p>` : ''}
       <p class="muted">"Liberar" deja el nombre libre por si alguien se equivocó al elegirlo.</p></details>
+    <details data-key="reset" ${openDetails.has('reset') || resetArmed ? 'open' : ''}><summary class="label" style="cursor:pointer">Reiniciar el concurso</summary>
+      <p class="muted">Borra todos los votos y los nombres y vuelve a la bienvenida. Úsalo después de las pruebas: no se puede deshacer.</p>
+      <button class="btn small danger" style="width:100%" data-action="reset">${resetArmed ? 'Pulsa otra vez para borrarlo todo' : 'Borrar todo y empezar de cero'}</button></details>
     <a class="linkbtn" href="./" style="text-align:center">Ir a votar como invitado</a>
   </div>`;
 }
@@ -450,6 +455,11 @@ function renderReveal() {
 }
 
 // ---------- Eventos ----------
+app.addEventListener('toggle', (e) => {
+  const k = e.target.dataset && e.target.dataset.key;
+  if (k) { if (e.target.open) openDetails.add(k); else openDetails.delete(k); }
+}, true);
+
 app.addEventListener('change', (e) => {
   if (e.target.dataset.action === 'pick') { regPick = e.target.value; renderRegister(); document.getElementById('quien').focus(); }
 });
@@ -496,6 +506,26 @@ app.addEventListener('click', async (e) => {
       break;
     case 'install':
       if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; render(); }
+      break;
+    case 'reset':
+      if (!resetArmed) { resetArmed = true; render(); setTimeout(() => { resetArmed = false; render(); }, 5000); break; }
+      resetArmed = false;
+      try {
+        for (const col of ['votes', 'voted', 'participants']) {
+          const qs = await getDocs(collection(db, col));
+          const docs = qs.docs;
+          for (let i = 0; i < docs.length; i += 400) {
+            const b = writeBatch(db);
+            docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+            await b.commit();
+          }
+        }
+        await setDoc(doc(db, 'state', 'main'), { currentAct: 0, open: false });
+        try { Object.keys(localStorage).filter((k) => k.startsWith('ct_')).forEach((k) => localStorage.removeItem(k)); } catch {}
+        Object.keys(draft).forEach((k) => delete draft[k]);
+        toast('Concurso reiniciado');
+      } catch (err) { console.error(err); toast('No se ha podido reiniciar.'); }
+      render();
       break;
     case 'next': reveal.step++; render(); break;
     case 'end-reveal': reveal = null; render(); break;
