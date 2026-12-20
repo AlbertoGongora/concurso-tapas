@@ -27,6 +27,23 @@ let asKid = null;             // admin votando por un niño
 const draft = {};             // `${pid}|${dishId}` -> [scores]
 let reveal = null;            // { kind, ranking, step }
 
+// ---------- Instalar como app ----------
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const inAppBrowser = /WhatsApp|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; render(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+function installHTML(withIosTip) {
+  if (isStandalone()) return '';
+  if (installEvt) return '<button class="btn small ghost" data-action="install">Instalar como app</button>';
+  if (withIosTip && isIOS && !inAppBrowser) {
+    return '<p class="muted" style="text-align:center">¿La quieres como app? En Safari pulsa Compartir y luego "Añadir a pantalla de inicio". Hazlo <b>antes</b> de elegir tu nombre.</p>';
+  }
+  return '';
+}
+
 const isAdminRoute = () => location.hash === '#admin';
 const isAdmin = () => !!user && !user.isAnonymous && (user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
 const me = () => { try { return localStorage.getItem('ct_me'); } catch { return null; } };
@@ -225,7 +242,8 @@ function renderRegister() {
     <div class="field"><label for="quien">¿Quién eres?</label>
       <div class="select-wrap"><select id="quien" data-action="pick"><option value="">Elige tu nombre</option>${opts}</select>${CHEV('#1E4F8F').replace('class="chev"', '')}</div></div>
     ${card}
-    <button class="btn grow" data-action="claim" ${p ? '' : 'disabled'}>Sí, soy yo · Entrar</button>
+    <div class="grow" style="display:flex;flex-direction:column;gap:10px">${installHTML(true)}
+    <button class="btn" data-action="claim" ${p ? '' : 'disabled'}>Sí, soy yo · Entrar</button></div>
   </div>`;
 }
 
@@ -286,7 +304,7 @@ function renderVote() {
     main = waitingHTML();
   }
   const top = asKid
-    ? `<div class="topline"><span>Votando por <b>${esc(p.name)}</b></span><button class="linkbtn" data-action="back-admin">Volver al panel</button></div>`
+    ? `<div class="topline"><span>Votando ${pid === 'alberto' ? 'como' : 'por'} <b>${esc(p.name)}</b></span><button class="linkbtn" data-action="back-admin">Volver al panel</button></div>`
     : `<div class="topline"><span>Hola, <b>${esc(p.name)}</b></span><span style="font-weight:700">${S && S.currentAct ? (S.currentAct === 5 ? 'Epílogo' : 'Acto ' + S.currentAct + ' de 4') : ''}</span></div>`;
   app.innerHTML = `<div class="pad">${top}${main}</div>${asKid ? '' : tabsHTML()}`;
 }
@@ -312,6 +330,7 @@ function renderMine() {
     <h2>Mis votos</h2>
     ${rows || '<p class="muted">Todavía no has votado nada.</p>'}
     <p class="muted">Solo tú ves estas notas, y solo en este móvil.</p>
+    ${installHTML(false)}
   </div>${tabsHTML()}`;
 }
 
@@ -379,7 +398,8 @@ function renderAdmin() {
     ${mainBtn}${secondary}
     <div class="field" style="gap:6px"><div class="topline"><span class="label">Quién ha votado · ${shownAct === 5 ? 'Epílogo' : 'Acto ' + act(shownAct).roman}</span><b style="color:#1E4F8F">${total} de ${PEOPLE.length}</b></div>
       <div class="chips">${chips}</div><p class="muted">Solo ves quién ha votado, nunca qué ha puesto.</p></div>
-    <div class="field" style="gap:6px"><div class="label">Votar por los peques</div>
+    <div class="field" style="gap:6px"><div class="label">Votar</div>
+      <button class="btn small" data-action="as-kid" data-pid="alberto">Votar como Alberto</button>
       <div class="row2"><button class="btn small pink" data-action="as-kid" data-pid="marcus">Votar por Marcus</button><button class="btn small pink" data-action="as-kid" data-pid="astrid">Votar por Astrid</button></div></div>
     <div class="field" style="gap:6px"><div class="label">Desvelar ganadores</div>
       <div class="row2"><button class="btn small gold" data-action="reveal" data-kind="tapa">Desvelar tapas</button><button class="btn small gold" data-action="reveal" data-kind="postre">Desvelar postre</button></div></div>
@@ -473,6 +493,9 @@ app.addEventListener('click', async (e) => {
     case 'reveal':
       try { reveal = { kind: el.dataset.kind, ranking: await computeRanking(el.dataset.kind), step: 0 }; render(); window.scrollTo(0, 0); }
       catch (err) { console.error(err); toast('No se han podido leer los votos.'); }
+      break;
+    case 'install':
+      if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; render(); }
       break;
     case 'next': reveal.step++; render(); break;
     case 'end-reveal': reveal = null; render(); break;
