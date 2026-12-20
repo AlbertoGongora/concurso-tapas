@@ -26,8 +26,7 @@ let voter = null;             // a quién se vota ahora (pid)
 let asKid = null;             // admin votando por un niño
 const draft = {};             // `${pid}|${dishId}` -> [scores]
 let reveal = null;            // { kind, ranking, step }
-let resetArmed = 0;           // 0 normal, 1 y 2 = confirmaciones pendientes del reinicio
-let resetTimer = null;
+let resetStep = 0;            // 0 sin ventana, 1 primera pregunta, 2 confirmación final
 const openDetails = new Set(); // desplegables del panel que siguen abiertos al redibujar
 
 // ---------- Instalar como app ----------
@@ -410,11 +409,25 @@ function renderAdmin() {
       <div class="list" style="margin-top:8px">${claimed.map((p) => `<div class="list-row"><span class="grow1">${esc(p.name)}</span><button class="linkbtn" data-action="release" data-pid="${p.id}">Liberar</button></div>`).join('') || '<div class="list-row muted">Nadie ha entrado todavía.</div>'}</div>
       ${free.length ? `<p class="muted">Faltan por entrar: ${esc(free.join(', '))}.</p>` : ''}
       <p class="muted">"Liberar" deja el nombre libre por si alguien se equivocó al elegirlo.</p></details>
-    <details data-key="reset" ${openDetails.has('reset') || resetArmed ? 'open' : ''}><summary class="label" style="cursor:pointer">Reiniciar el concurso</summary>
-      <p class="muted">Borra todos los votos y los nombres y vuelve a la bienvenida. Úsalo después de las pruebas: no se puede deshacer.</p>
-      <button class="btn small ${resetArmed ? '' : 'danger'}" style="width:100%" data-action="reset">${['Borrar todo y empezar de cero', '¿Seguro? Pulsa para confirmar', 'Última confirmación: se borra todo'][resetArmed]}</button></details>
+    <details data-key="reset" ${openDetails.has('reset') ? 'open' : ''}><summary class="label" style="cursor:pointer">Reiniciar el concurso</summary>
+      <p class="muted">Borra todos los votos y los nombres y vuelve a la bienvenida. No se puede deshacer.</p>
+      <button class="btn small danger" style="width:100%" data-action="reset">Borrar todo y empezar de cero</button></details>
     <a class="linkbtn" href="./" style="text-align:center">Ir a votar como invitado</a>
-  </div>`;
+  </div>${resetModalHTML()}`;
+}
+
+
+function resetModalHTML() {
+  if (!resetStep) return '';
+  const first = resetStep === 1;
+  return `<div class="modal-bg"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="mt" aria-describedby="md">
+    <h2 id="mt">${first ? '¿Reiniciar el concurso?' : '¿Seguro del todo?'}</h2>
+    <p id="md" class="muted" style="font-size:15px">${first
+      ? 'Se borrarán todos los votos, los nombres y quién ha votado. La app volverá a la bienvenida.'
+      : 'Esta es la última confirmación. Lo borrado no se puede recuperar.'}</p>
+    <div class="row2"><button class="btn small ghost" data-action="reset-cancel">Cancelar</button>
+    <button class="btn small" data-action="${first ? 'reset-next' : 'reset-do'}">${first ? 'Sí, reiniciar' : 'Confirmar y borrar'}</button></div>
+  </div></div>`;
 }
 
 const PLACES = [
@@ -508,19 +521,14 @@ app.addEventListener('click', async (e) => {
     case 'install':
       if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; render(); }
       break;
-    case 'reset':
-      clearTimeout(resetTimer);
-      if (resetArmed < 2) {
-        resetArmed++;
-        render();
-        resetTimer = setTimeout(() => { resetArmed = 0; render(); }, 6000);
-        break;
-      }
-      resetArmed = 0;
+    case 'reset': resetStep = 1; render(); document.querySelector('.modal [data-action="reset-cancel"]')?.focus(); break;
+    case 'reset-cancel': resetStep = 0; render(); break;
+    case 'reset-next': resetStep = 2; render(); document.querySelector('.modal [data-action="reset-cancel"]')?.focus(); break;
+    case 'reset-do':
+      resetStep = 0;
       try {
         for (const col of ['votes', 'voted', 'participants']) {
-          const qs = await getDocs(collection(db, col));
-          const docs = qs.docs;
+          const docs = (await getDocs(collection(db, col))).docs;
           for (let i = 0; i < docs.length; i += 400) {
             const b = writeBatch(db);
             docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));

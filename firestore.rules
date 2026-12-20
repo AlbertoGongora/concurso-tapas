@@ -45,7 +45,7 @@ service cloud.firestore {
         && owns(id.split('__')[0])
         && ownDish(id.split('__')[0]) != id.split('__')[1]
         && request.resource.data.keys().hasOnly(['ok']);
-      allow delete: if signedIn() && actOpen(id.split('__')[1]) && owns(id.split('__')[0]);
+      allow delete: if isAdmin() || (signedIn() && actOpen(id.split('__')[1]) && owns(id.split('__')[0]));
     }
 
     // Los votos: sin nombre. Solo el administrador puede listarlos para el recuento.
@@ -57,7 +57,7 @@ service cloud.firestore {
         && request.resource.data.scores is list
         && request.resource.data.scores.size() == (actOf(request.resource.data.dish) == 5 ? 3 : 4)
         && request.resource.data.scores.hasOnly([1, 2, 3, 4, 5]);
-      allow delete: if signedIn() && actOpen(resource.data.dish);
+      allow delete: if isAdmin() || (signedIn() && actOpen(resource.data.dish));
     }
   }
 }
