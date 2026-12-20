@@ -396,7 +396,7 @@ const PLACES = [
   { t: 'SEGUNDO PUESTO', short: '2º', medal: '#8C8C8C' },
   { t: '¡TAPA GANADORA!', short: '1º', medal: '#C99A2E' },
 ];
-const score = (r) => (r.n ? r.avg.toFixed(2).replace('.', ',') + ' de 5 · ' + r.n + ' votos' : 'Sin votos');
+const score = (r) => (r.n ? r.avg.toFixed(2).replace('.', ',') + ' de 5 · ' + r.n + (r.n === 1 ? ' voto' : ' votos') : 'Sin votos');
 
 function renderReveal() {
   const { kind, ranking, step } = reveal;
