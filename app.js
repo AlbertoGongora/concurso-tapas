@@ -245,6 +245,7 @@ function renderRegister() {
       <div class="select-wrap"><select id="quien" data-action="pick"><option value="">Elige tu nombre</option>${opts}</select>${CHEV('#1E4F8F').replace('class="chev"', '')}</div></div>
     ${card}
     <div class="grow" style="display:flex;flex-direction:column;gap:10px">${installHTML(true)}
+    ${regPick === 'alberto' ? '<button class="btn gold" data-action="go-admin">Entrar como administrador</button>' : ''}
     <button class="btn" data-action="claim" ${p ? '' : 'disabled'}>Sí, soy yo · Entrar</button></div>
   </div>`;
 }
@@ -307,8 +308,14 @@ function renderVote() {
   }
   const top = asKid
     ? `<div class="topline"><span>Votando ${pid === 'alberto' ? 'como' : 'por'} <b>${esc(p.name)}</b></span><button class="linkbtn" data-action="back-admin">Volver al panel</button></div>`
-    : `<div class="topline"><span>Hola, <b>${esc(p.name)}</b></span><span style="font-weight:700">${S && S.currentAct ? (S.currentAct === 5 ? 'Epílogo' : 'Acto ' + S.currentAct + ' de 4') : ''}</span></div>`;
+    : `${adminLinkHTML()}<div class="topline"><span>Hola, <b>${esc(p.name)}</b></span><span style="font-weight:700">${S && S.currentAct ? (S.currentAct === 5 ? 'Epílogo' : 'Acto ' + S.currentAct + ' de 4') : ''}</span></div>`;
   app.innerHTML = `<div class="pad">${top}${main}</div>${asKid ? '' : tabsHTML()}`;
+}
+
+
+function adminLinkHTML() {
+  if (voter !== 'alberto' && !isAdmin()) return '';
+  return '<button class="btn small gold" data-action="go-admin">Ir al panel de administrador</button>';
 }
 
 function tabsHTML() {
@@ -327,7 +334,7 @@ function renderMine() {
     const detail = sc ? CRITERIA[d.kind].map((c, i) => `<div class="crit" style="font-size:13px"><span style="font-size:13px;font-weight:600">${esc(c)}</span><span class="mini-stars" aria-label="${sc[i]} de 5">${'★'.repeat(sc[i])}${'☆'.repeat(5 - sc[i])}</span></div>`).join('') : '<div class="muted">Votada</div>';
     return `<div class="card"><div class="card-band" style="background:${act(d.act).color}">${esc(d.name)}</div><div class="card-body" style="gap:4px">${detail}</div></div>`;
   }).join('');
-  app.innerHTML = `<div class="pad">
+  app.innerHTML = `<div class="pad">${adminLinkHTML()}
     <div class="topline"><span>Hola, <b>${esc(p.name)}</b></span><button class="linkbtn" data-action="notme">No soy yo</button></div>
     <h2>Mis votos</h2>
     ${rows || '<p class="muted">Todavía no has votado nada.</p>'}
@@ -485,6 +492,7 @@ app.addEventListener('click', async (e) => {
   const pid = asKid || voter;
   switch (a) {
     case 'claim': if (regPick) claim(regPick); break;
+    case 'go-admin': location.hash = '#admin'; window.scrollTo(0, 0); break;
     case 'tab': view = el.dataset.tab; render(); break;
     case 'notme': notMe(); break;
     case 'toggle': expanded = expanded === el.dataset.dish ? '' : el.dataset.dish; render(); break;
