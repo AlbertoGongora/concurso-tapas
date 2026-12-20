@@ -26,7 +26,8 @@ let voter = null;             // a quién se vota ahora (pid)
 let asKid = null;             // admin votando por un niño
 const draft = {};             // `${pid}|${dishId}` -> [scores]
 let reveal = null;            // { kind, ranking, step }
-let resetArmed = false;       // el botón de reiniciar pide una segunda pulsación
+let resetArmed = 0;           // 0 normal, 1 y 2 = confirmaciones pendientes del reinicio
+let resetTimer = null;
 const openDetails = new Set(); // desplegables del panel que siguen abiertos al redibujar
 
 // ---------- Instalar como app ----------
@@ -411,7 +412,7 @@ function renderAdmin() {
       <p class="muted">"Liberar" deja el nombre libre por si alguien se equivocó al elegirlo.</p></details>
     <details data-key="reset" ${openDetails.has('reset') || resetArmed ? 'open' : ''}><summary class="label" style="cursor:pointer">Reiniciar el concurso</summary>
       <p class="muted">Borra todos los votos y los nombres y vuelve a la bienvenida. Úsalo después de las pruebas: no se puede deshacer.</p>
-      <button class="btn small danger" style="width:100%" data-action="reset">${resetArmed ? 'Pulsa otra vez para borrarlo todo' : 'Borrar todo y empezar de cero'}</button></details>
+      <button class="btn small ${resetArmed ? '' : 'danger'}" style="width:100%" data-action="reset">${['Borrar todo y empezar de cero', '¿Seguro? Pulsa para confirmar', 'Última confirmación: se borra todo'][resetArmed]}</button></details>
     <a class="linkbtn" href="./" style="text-align:center">Ir a votar como invitado</a>
   </div>`;
 }
@@ -508,8 +509,14 @@ app.addEventListener('click', async (e) => {
       if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; render(); }
       break;
     case 'reset':
-      if (!resetArmed) { resetArmed = true; render(); setTimeout(() => { resetArmed = false; render(); }, 5000); break; }
-      resetArmed = false;
+      clearTimeout(resetTimer);
+      if (resetArmed < 2) {
+        resetArmed++;
+        render();
+        resetTimer = setTimeout(() => { resetArmed = 0; render(); }, 6000);
+        break;
+      }
+      resetArmed = 0;
       try {
         for (const col of ['votes', 'voted', 'participants']) {
           const qs = await getDocs(collection(db, col));
