@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'gongorabada@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function st() { return get(/databases/$(database)/documents/state/main).data; }
+    function actOf(dishId) { return int(dishId.split('-')[0]); }
+    function actOpen(dishId) { return st().open == true && st().currentAct == actOf(dishId); }
+    function owns(pid) {
+      return isAdmin() || get(/databases/$(database)/documents/participants/$(pid)).data.uid == request.auth.uid;
+    }
+    // Plato de cada persona: nadie puede votar el suyo.
+    function ownDish(pid) {
+      return {
+        'ramon': '1-vikingos', 'margo': '1-mandarina', 'merche': '2-perla', 'kike': '2-marterra',
+        'alberto': '3-trompetas', 'sabina': '3-castellana', 'sabi': '4-capricho', 'joel': '4-secreto',
+        'julia': '5-sueno', 'marcus': '5-yayo', 'astrid': '5-duende'
+      }[pid];
+    }
+
+    // Estado del concurso: lo cambia solo el administrador.
+    match /state/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Quién es quién (nombre -> móvil). Sin notas.
+    match /participants/{pid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && ownDish(pid) != null
+        && (request.resource.data.uid == request.auth.uid || isAdmin())
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'at']);
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // Marca "fulano ha votado tal plato", sin la nota.
+    match /voted/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && actOpen(id.split('__')[1])
+        && owns(id.split('__')[0])
+        && ownDish(id.split('__')[0]) != id.split('__')[1]
+        && request.resource.data.keys().hasOnly(['ok']);
+      allow delete: if signedIn() && actOpen(id.split('__')[1]) && owns(id.split('__')[0]);
+    }
+
+    // Los votos: sin nombre. Solo el administrador puede listarlos para el recuento.
+    match /votes/{ballot} {
+      allow get, list: if isAdmin();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['dish', 'scores'])
+        && actOpen(request.resource.data.dish)
+        && request.resource.data.scores is list
+        && request.resource.data.scores.size() == (actOf(request.resource.data.dish) == 5 ? 3 : 4)
+        && request.resource.data.scores.hasOnly([1, 2, 3, 4, 5]);
+      allow delete: if signedIn() && actOpen(resource.data.dish);
+    }
+  }
+}
