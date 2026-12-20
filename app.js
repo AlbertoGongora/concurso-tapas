@@ -347,13 +347,15 @@ function renderMine() {
 function renderAdmin() {
   if (!user || user.isAnonymous) {
     app.innerHTML = `<div class="pad"><div class="brand"><div class="eyebrow">Administrador</div><h1>Panel del concurso</h1></div>
-      <button class="btn grow" data-action="login">Entrar con Google</button></div>`;
+      <button class="btn grow" data-action="login">Entrar con Google</button>
+      <a class="linkbtn" href="./" style="text-align:center">Volver al inicio</a></div>`;
     return;
   }
   if (!isAdmin()) {
     app.innerHTML = `<div class="pad"><div class="brand"><div class="eyebrow">Administrador</div><h1>Sin acceso</h1></div>
       <p class="muted" style="text-align:center">Esta cuenta (${esc(user.email || '')}) no es la del administrador.</p>
-      <button class="btn ghost grow" data-action="logout">Cerrar sesión</button></div>`;
+      <button class="btn ghost grow" data-action="logout">Cerrar sesión</button>
+      <a class="linkbtn" href="./" style="text-align:center">Volver al inicio</a></div>`;
     return;
   }
   if (asKid) return renderVote();
