@@ -5,8 +5,8 @@ import {
 import {
   getFirestore, doc, collection, onSnapshot, setDoc, deleteDoc, getDocs, runTransaction, writeBatch, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { firebaseConfig, ADMIN_EMAIL } from './config.js';
-import { ACTS, DISHES, PEOPLE, CRITERIA, dish, person, act, dishesOfAct } from './data.js';
+import { firebaseConfig, ADMIN_EMAIL } from './config.js?v=10';
+import { ACTS, DISHES, PEOPLE, CRITERIA, AWARDS_TIME, dish, person, act, dishesOfAct, cooksOfAct } from './data.js?v=10';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -194,7 +194,7 @@ async function revote(pid, dishId) {
 }
 
 async function setState(next) {
-  try { await setDoc(doc(db, 'state', 'main'), next); } catch (e) { console.error(e); toast('No se ha podido cambiar el acto.'); }
+  try { await setDoc(doc(db, 'state', 'main'), next, { merge: true }); } catch (e) { console.error(e); toast('No se ha podido cambiar el acto.'); }
 }
 
 async function computeRanking(kind) {
@@ -211,6 +211,73 @@ async function computeRanking(kind) {
     const list = by[d.id] || [];
     return { ...d, n: list.length, avg: list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0 };
   }).sort((a, b) => b.avg - a.avg || b.n - a.n);
+}
+
+
+// ---------- Horarios y cocina ----------
+const delay = () => (S && Number.isFinite(S.delay) ? S.delay : 0);
+function at(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const t = (h * 60 + m + delay() + 24 * 60) % (24 * 60);
+  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+const actLabel = (a) => (a.n === 5 ? 'Epílogo' : 'Acto ' + a.roman);
+// El siguiente acto que hay que preparar (null si ya no queda ninguno)
+function nextActN() {
+  if (!S) return 1;
+  const n = S.open ? S.currentAct + 1 : (S.currentAct === 0 ? 1 : S.currentAct + 1);
+  return n <= 5 ? n : null;
+}
+const cooksLine = (n) => cooksOfAct(n).map((c) => `${esc(c.name)} (${at(c.time)})`).join(', ');
+const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+
+// Aviso pequeño, mientras se vota el acto anterior, para quien cocina en el siguiente
+function cookBannerHTML(pid) {
+  if (!S || !S.open) return '';
+  const p = person(pid); const n = nextActN();
+  if (!n || dish(p.dish).act !== n) return '';
+  const a = act(n);
+  return `<div class="notice" style="--accent:${a.color}">${BELL}<div><b>Te toca en el ${actLabel(a)}.</b> Cuando cierre este acto, a la cocina: <b>${at(p.time)}</b>.</div></div>`;
+}
+
+// Tarjeta grande en el descanso: "¡A la cocina!" para quien cocina, "Próximo" para el resto
+function nextActCardHTML(pid) {
+  const n = nextActN();
+  if (!n) return '';
+  const a = act(n); const p = person(pid);
+  if (p && dish(p.dish).act === n) {
+    const d = dish(p.dish);
+    return `<div class="card" style="border-color:${a.color}"><div class="card-band" style="background:${a.color}">¡A la cocina! · ${actLabel(a)}</div>
+      <div class="card-body"><div class="dish-title">${esc(d.name)}</div>
+      <div class="time-box">${CLOCK}<div><span class="muted">${esc(p.note)}</span><strong>${at(p.time)}</strong></div></div>
+      <div class="muted">El ${actLabel(a)} empieza a las <b>${at(a.start)}</b>.</div></div></div>`;
+  }
+  return `<div class="card"><div class="card-band" style="background:${a.color}">Próximo · ${actLabel(a)} · ${at(a.start)}</div>
+    <div class="card-body"><div class="dish-title">${esc(a.name)}</div>
+    <div class="muted">En cocina: <b>${cooksLine(n)}</b></div></div></div>`;
+}
+
+// Panel: quién cocina y cuándo, con el retraso
+function kitchenAdminHTML() {
+  const n = nextActN();
+  const cur = S ? S.currentAct : 0;
+  const rows = ACTS.map((a) => {
+    let tag = '', cls = '';
+    if (S && S.open && a.n === cur) { tag = 'En la mesa'; cls = 'on-table'; }
+    else if (a.n === n) { tag = S && S.open ? 'Preparar' : 'En cocina ahora'; cls = 'in-kitchen'; }
+    else if (a.n < (S && S.open ? cur : cur + 1)) { tag = 'Hecho'; cls = 'past'; }
+    const cooks = cooksOfAct(a.n).map((c) => `<span class="cook"><b>${esc(c.name)}</b> ${at(c.time)}</span>`).join('');
+    return `<div class="k-row ${cls}" style="--accent:${a.color}"><div class="k-head"><span class="dot" style="background:${a.color}"></span><span class="grow1">${actLabel(a)} · ${at(a.start)}</span><span class="st">${tag}</span></div><div class="k-cooks">${cooks}</div></div>`;
+  }).join('');
+  const d = delay();
+  return `<div class="field" style="gap:6px"><div class="label">Cocina y tiempos</div>
+    <div class="k-list">${rows}<div class="k-row past"><div class="k-head"><span class="grow1">Entrega de premios · ${at(AWARDS_TIME)}</span></div></div></div>
+    <div class="delay"><span>Retraso: <b>${d > 0 ? '+' : ''}${d} min</b></span>
+      <button class="btn small ghost" data-action="delay" data-d="-5" aria-label="Quitar 5 minutos">−5</button>
+      <button class="btn small ghost" data-action="delay" data-d="5" aria-label="Añadir 5 minutos">+5</button>
+      <button class="btn small ghost" data-action="delay" data-d="10" aria-label="Añadir 10 minutos">+10</button>
+      ${d ? '<button class="linkbtn" data-action="delay" data-d="0">A cero</button>' : ''}</div>
+    <p class="muted">El retraso mueve todas las horas que ven los invitados.</p></div>`;
 }
 
 // ---------- Vistas ----------
@@ -250,15 +317,19 @@ function renderRegister() {
   </div>`;
 }
 
-function waitingHTML() {
+function waitingHTML(pid) {
+  const card = nextActCardHTML(pid);
+  return `<div class="waiting-wrap">${baseWaitingHTML()}${card}</div>`;
+}
+function baseWaitingHTML() {
   if (!S) return `<div class="waiting">${SNOW}<h2>¡Bienvenidos!</h2><p class="muted">El concurso todavía no ha empezado.</p></div>`;
   if (S.currentAct === 0) {
     const a = act(1);
-    return `<div class="waiting">${SNOW}<h2>¡Bienvenidos!</h2><p class="muted">Pronto empieza el <b>Acto I · ${esc(a.name)}</b>.<br>Ve sirviéndote una copa.</p></div>`;
+    return `<div class="waiting">${SNOW}<h2>¡Bienvenidos!</h2><p class="muted">Ve sirviéndote una copa: el <b>Acto I</b> empieza a las ${at(a.start)}.</p></div>`;
   }
   if (!S.open && S.currentAct >= 5) return `<div class="waiting">${TROPHY('#B8892B', 72)}<h2>¡Votaciones cerradas!</h2><p class="muted">Gracias por votar. Atentos a la entrega de premios.</p></div>`;
   const nxt = act(S.currentAct + 1);
-  return `<div class="waiting">${SNOW}<h2>Descanso</h2><p class="muted">El ${nxt.n === 5 ? 'Epílogo' : 'Acto ' + nxt.roman} · <b>${esc(nxt.name)}</b> empieza pronto.</p></div>`;
+  return `<div class="waiting">${SNOW}<h2>Descanso</h2><p class="muted">El ${nxt.n === 5 ? 'Epílogo' : 'Acto ' + nxt.roman} · <b>${esc(nxt.name)}</b> empieza a las ${at(nxt.start)}.</p></div>`;
 }
 
 function starsRow(pid, d, ci, val) {
@@ -299,12 +370,12 @@ function renderVote() {
       expanded = first ? first.id : '';
     }
     const allDone = ds.every((d) => d.id === p.dish || voted.has(pid + '__' + d.id));
-    main = `<div class="ribbon" style="background:${a.color}">
+    main = `${cookBannerHTML(pid)}<div class="ribbon" style="background:${a.color}">
         <div class="k">${a.n === 5 ? 'Epílogo' : 'Acto ' + a.roman} · Abierto</div><div class="t">${esc(a.name)}</div><div class="w">${esc(a.words)}</div></div>
       ${ds.map((d) => dishCardHTML(pid, d)).join('')}
       <p class="muted" style="text-align:center">${allDone ? '¡Listo! Ya has votado todo este acto.' : 'Tu voto es secreto. Puedes cambiarlo mientras el acto siga abierto.'}</p>`;
   } else {
-    main = waitingHTML();
+    main = waitingHTML(pid);
   }
   const top = asKid
     ? `<div class="topline"><span>Votando ${pid === 'alberto' ? 'como' : 'por'} <b>${esc(p.name)}</b></span><button class="linkbtn" data-action="back-admin">Volver al panel</button></div>`
@@ -412,6 +483,7 @@ function renderAdmin() {
     <div class="field" style="gap:6px"><div class="label">Votar</div>
       <button class="btn small" data-action="as-kid" data-pid="alberto">Votar como Alberto</button>
       <div class="row2"><button class="btn small pink" data-action="as-kid" data-pid="marcus">Votar por Marcus</button><button class="btn small pink" data-action="as-kid" data-pid="astrid">Votar por Astrid</button></div></div>
+    ${kitchenAdminHTML()}
     <div class="field" style="gap:6px"><div class="label">Desvelar ganadores</div>
       <div class="row2"><button class="btn small gold" data-action="reveal" data-kind="tapa">Desvelar tapas</button><button class="btn small gold" data-action="reveal" data-kind="postre">Desvelar postre</button></div></div>
     <details data-key="names" ${openDetails.has('names') ? 'open' : ''}><summary class="label" style="cursor:pointer">Nombres y móviles</summary>
@@ -545,13 +617,19 @@ app.addEventListener('click', async (e) => {
             await b.commit();
           }
         }
-        await setDoc(doc(db, 'state', 'main'), { currentAct: 0, open: false });
+        await setDoc(doc(db, 'state', 'main'), { currentAct: 0, open: false, delay: 0 });
         try { Object.keys(localStorage).filter((k) => k.startsWith('ct_')).forEach((k) => localStorage.removeItem(k)); } catch {}
         Object.keys(draft).forEach((k) => delete draft[k]);
         toast('Concurso reiniciado');
       } catch (err) { console.error(err); toast('No se ha podido reiniciar.'); }
       render();
       break;
+    case 'delay': {
+      const v = +el.dataset.d;
+      const nd = v === 0 ? 0 : Math.max(-30, Math.min(120, delay() + v));
+      await setState({ delay: nd });
+      break;
+    }
     case 'next': reveal.step++; render(); break;
     case 'end-reveal': reveal = null; render(); break;
   }

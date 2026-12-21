@@ -2,11 +2,11 @@
 // las reglas de Firestore lo usan para saber si el acto está abierto.
 
 export const ACTS = [
-  { n: 1, roman: 'I', name: 'La carta', words: 'Deseo · Ilusión · Comienzo', color: '#2F6B3A' },
-  { n: 2, roman: 'II', name: 'El taller de los elfos', words: 'Oficio · Detalle · Ingenio', color: '#1E4F8F' },
-  { n: 3, roman: 'III', name: 'El trineo despega', words: 'Viaje · Ritmo · Sorpresa', color: '#B3262E' },
-  { n: 4, roman: 'IV', name: 'Bajo el árbol', words: 'Regalo · Emoción · Recuerdo', color: '#9A7020' },
-  { n: 5, roman: 'Epílogo', name: 'Galletas para Papá Noel', words: 'El mejor postre', color: '#B8456E' },
+  { n: 1, roman: 'I', name: 'La carta', words: 'Deseo · Ilusión · Comienzo', color: '#2F6B3A', start: '21:10' },
+  { n: 2, roman: 'II', name: 'El taller de los elfos', words: 'Oficio · Detalle · Ingenio', color: '#1E4F8F', start: '21:40' },
+  { n: 3, roman: 'III', name: 'El trineo despega', words: 'Viaje · Ritmo · Sorpresa', color: '#B3262E', start: '22:10' },
+  { n: 4, roman: 'IV', name: 'Bajo el árbol', words: 'Regalo · Emoción · Recuerdo', color: '#9A7020', start: '22:50' },
+  { n: 5, roman: 'Epílogo', name: 'Galletas para Papá Noel', words: 'El mejor postre', color: '#B8456E', start: '23:20' },
 ];
 
 export const DISHES = [
@@ -38,6 +38,9 @@ export const PEOPLE = [
   { id: 'astrid', name: 'Astrid', dish: '5-duende', time: '23:10', note: 'Emplatas tu postre a las', kid: true },
 ];
 
+// Hora prevista de la entrega de premios (sin contar retrasos).
+export const AWARDS_TIME = '23:55';
+
 export const CRITERIA = {
   tapa: ['Presentación', 'Textura', 'Sabor', 'Originalidad'],
   postre: ['¿Qué pinta tiene?', '¿Qué rico está?', '¿Repetirías?'],
@@ -47,3 +50,4 @@ export const dish = (id) => DISHES.find((d) => d.id === id);
 export const person = (id) => PEOPLE.find((p) => p.id === id);
 export const act = (n) => ACTS.find((a) => a.n === n);
 export const dishesOfAct = (n) => DISHES.filter((d) => d.act === n);
+export const cooksOfAct = (n) => PEOPLE.filter((p) => dish(p.dish).act === n);
