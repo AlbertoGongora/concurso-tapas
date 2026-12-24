@@ -5,8 +5,8 @@ import {
 import {
   getFirestore, doc, collection, onSnapshot, setDoc, deleteDoc, getDocs, runTransaction, writeBatch, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { firebaseConfig, ADMIN_EMAIL } from './config.js?v=10';
-import { ACTS, DISHES, PEOPLE, CRITERIA, AWARDS_TIME, dish, person, act, dishesOfAct, cooksOfAct } from './data.js?v=10';
+import { firebaseConfig, ADMIN_EMAIL } from './config.js?v=11';
+import { ACTS, DISHES, PEOPLE, CRITERIA, AWARDS_TIME, dish, person, act, dishesOfAct, cooksOfAct } from './data.js?v=11';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -459,6 +459,7 @@ function renderAdmin() {
     secondary = '<button class="linkbtn" data-action="reopen-act">Volver a abrir el Epílogo</button>';
   }
 
+  if (cur >= 2) secondary += `<button class="linkbtn" data-action="prev-act">Volver a abrir el ${act(cur - 1).n === 5 ? 'Epílogo' : 'Acto ' + act(cur - 1).roman} (anterior)</button>`;
   const shownAct = Math.max(cur, 1);
   const ds = dishesOfAct(shownAct);
   let total = 0;
@@ -589,6 +590,7 @@ app.addEventListener('click', async (e) => {
     case 'open-act': await setState({ currentAct: S.currentAct + 1, open: true }); break;
     case 'close-act': await setState({ currentAct: S.currentAct, open: false }); break;
     case 'reopen-act': await setState({ currentAct: S.currentAct, open: true }); break;
+    case 'prev-act': if (S.currentAct >= 2) await setState({ currentAct: S.currentAct - 1, open: true }); break;
     case 'as-kid': {
       const k = el.dataset.pid;
       try { await setDoc(doc(db, 'participants', k), { uid: user.uid, name: person(k).name, at: serverTimestamp() }); } catch (err) { console.error(err); }
