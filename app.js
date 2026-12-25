@@ -5,8 +5,8 @@ import {
 import {
   getFirestore, doc, collection, onSnapshot, setDoc, deleteDoc, getDocs, runTransaction, writeBatch, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { firebaseConfig, ADMIN_EMAIL } from './config.js?v=11';
-import { ACTS, DISHES, PEOPLE, CRITERIA, AWARDS_TIME, dish, person, act, dishesOfAct, cooksOfAct } from './data.js?v=11';
+import { firebaseConfig, ADMIN_EMAIL } from './config.js?v=13';
+import { ACTS, DISHES, PEOPLE, CRITERIA, AWARDS_TIME, dish, person, act, dishesOfAct, cooksOfAct } from './data.js?v=13';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -280,8 +280,53 @@ function kitchenAdminHTML() {
     <p class="muted">El retraso mueve todas las horas que ven los invitados.</p></div>`;
 }
 
+
+async function computeAllVotes() {
+  const qs = await getDocs(collection(db, 'votes'));
+  const by = {};
+  qs.forEach((d) => {
+    const v = d.data();
+    if (!dish(v.dish) || !Array.isArray(v.scores)) return;
+    (by[v.dish] = by[v.dish] || []).push(v.scores);
+  });
+  return DISHES.map((d) => {
+    const list = by[d.id] || [];
+    const n = CRITERIA[d.kind].length;
+    const crit = CRITERIA[d.kind].map((c, i) => ({ c, avg: list.length ? list.reduce((a, sc) => a + (sc[i] || 0), 0) / list.length : 0 }));
+    const total = list.length ? list.reduce((a, sc) => a + sc.reduce((x, y) => x + y, 0) / n, 0) / list.length : 0;
+    return { ...d, list, crit, total };
+  });
+}
+const fmt = (x) => x.toFixed(2).replace('.', ',');
+
+function renderAllVotes() {
+  const rows = reveal.data;
+  const block = (kind, title) => {
+    const items = rows.filter((r) => r.kind === kind).sort((a, b) => b.total - a.total);
+    return `<h2 style="color:#fff;margin-top:8px">${title}</h2>` + items.map((r, i) => {
+      const a = act(r.act);
+      const votes = r.list.length
+        ? r.list.map((sc) => `<span class="cook">${sc.join(' · ')}</span>`).join('')
+        : '<span class="muted">Sin votos</span>';
+      return `<div class="card"><div class="card-band" style="background:${a.color}">${i + 1}º · ${esc(r.name)} · ${esc(r.cook)}</div>
+        <div class="card-body" style="gap:10px">
+          <div class="crit"><span>Media total</span><b style="font-size:18px">${r.list.length ? fmt(r.total) : '–'} <span class="muted">(${r.list.length} ${r.list.length === 1 ? 'voto' : 'votos'})</span></b></div>
+          ${r.crit.map((c) => `<div class="crit" style="font-size:14px"><span style="font-size:14px;font-weight:600">${esc(c.c)}</span><span>${r.list.length ? fmt(c.avg) : '–'}</span></div>`).join('')}
+          <div class="muted">Cada voto (${CRITERIA[r.kind].map((c) => esc(c)).join(' · ')}):</div>
+          <div class="k-cooks">${votes}</div>
+        </div></div>`;
+    }).join('');
+  };
+  app.innerHTML = `<div class="reveal"><div class="pad">
+    <div class="brand" style="padding-top:4px"><div class="eyebrow">Solo administrador</div><h1>Todos los votos</h1></div>
+    <p style="color:#F4D9DD;text-align:center;margin:0">Sin nombres: cada fila es el voto de una persona.</p>
+    ${block('tapa', 'Tapas')}${block('postre', 'Postres')}
+    <button class="back" data-action="end-reveal">Volver al panel</button></div></div>`;
+}
+
 // ---------- Vistas ----------
 function render() {
+  if (reveal && reveal.kind === 'all') return renderAllVotes();
   if (reveal) return renderReveal();
   if (isAdminRoute()) return renderAdmin();
   if (!user || !stateLoaded) { app.innerHTML = '<p class="loading">Cargando…</p>'; return; }
@@ -486,7 +531,8 @@ function renderAdmin() {
       <div class="row2"><button class="btn small pink" data-action="as-kid" data-pid="marcus">Votar por Marcus</button><button class="btn small pink" data-action="as-kid" data-pid="astrid">Votar por Astrid</button></div></div>
     ${kitchenAdminHTML()}
     <div class="field" style="gap:6px"><div class="label">Desvelar ganadores</div>
-      <div class="row2"><button class="btn small gold" data-action="reveal" data-kind="tapa">Desvelar tapas</button><button class="btn small gold" data-action="reveal" data-kind="postre">Desvelar postre</button></div></div>
+      <div class="row2"><button class="btn small gold" data-action="reveal" data-kind="tapa">Desvelar tapas</button><button class="btn small gold" data-action="reveal" data-kind="postre">Desvelar postre</button></div>
+      <button class="btn small ghost" data-action="all-votes">Ver todos los votos</button></div>
     <details data-key="names" ${openDetails.has('names') ? 'open' : ''}><summary class="label" style="cursor:pointer">Nombres y móviles</summary>
       <div class="list" style="margin-top:8px">${claimed.map((p) => `<div class="list-row"><span class="grow1">${esc(p.name)}</span><button class="linkbtn" data-action="release" data-pid="${p.id}">Liberar</button></div>`).join('') || '<div class="list-row muted">Nadie ha entrado todavía.</div>'}</div>
       ${free.length ? `<p class="muted">Faltan por entrar: ${esc(free.join(', '))}.</p>` : ''}
@@ -632,6 +678,10 @@ app.addEventListener('click', async (e) => {
       await setState({ delay: nd });
       break;
     }
+    case 'all-votes':
+      try { reveal = { kind: 'all', data: await computeAllVotes() }; render(); window.scrollTo(0, 0); }
+      catch (err) { console.error(err); toast('No se han podido leer los votos.'); }
+      break;
     case 'next': reveal.step++; render(); break;
     case 'end-reveal': reveal = null; render(); break;
   }

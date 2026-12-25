@@ -155,3 +155,5 @@ nav.tabs button[aria-current="page"] { color: var(--wine); font-weight: 800; }
 .delay .btn { min-width: 56px; padding: 0 12px; }
 .waiting-wrap { margin: auto 0; display: flex; flex-direction: column; gap: 20px; }
 .waiting-wrap .waiting { margin: 0; padding-top: 8px; }
+.reveal .card { color: var(--ink); }
+.reveal .card .cook { color: var(--ink); }
